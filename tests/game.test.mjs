@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ARENAS, RACE_TICK, beginRace, chooseArena, defaultProfile, disconnect, finishRace, newGame, roomRules, settleRunner, step, voteResult } from '../game.js';
+import { ARENAS, PIECES, RACE_TICK, MINE_DELAY, SMOKE_DELAY, SMOKE_DURATION, beginRace, chooseArena, defaultProfile, disconnect, finishRace, newGame, roomRules, settleRunner, step, stepRaceRunner, partPosition, raceGeometry, smokeClouds, triggerRacePiece, voteResult } from '../game.js';
+import { motionPacket, readRunnerPose, RemoteRunners } from '../motion.js';
 import { blankMap, isRouteVerified, readMap, routeVerification } from '../map-data.js';
 
 function race(ids=[0,1,2,3],rules) {
@@ -8,6 +9,93 @@ function race(ids=[0,1,2,3],rules) {
   beginRace(game);
   return game;
 }
+
+function machineRace(kind,face=1) {
+  const game=race([0,1]);
+  game.placed=[{...PIECES[kind],kind,x:300,y:90,owner:1,face}];
+  return game;
+}
+
+test('turret bodies support a runner while their sparks and beams still eliminate',()=>{
+  for (const kind of ['emitter','laser']) for (const face of [-1,1]) {
+    const game=machineRace(kind,face),p=game.players[0],part=game.placed[0];
+    Object.assign(p,{x:305,y:part.y-p.h-12,ground:false});
+    for (let i=0;i<320;i++) {
+      game.elapsed=i*RACE_TICK;
+      stepRaceRunner(game,p,0,RACE_TICK);
+      assert.equal(p.status,'running',`${kind} ${face}, tick ${i}`);
+    }
+    assert.equal(p.y,part.y-p.h);
+    assert.equal(p.ground,true);
+    game.elapsed=kind==='emitter'?1:1.4;
+    const shot=raceGeometry(game,game.elapsed).hazards[0];
+    assert.ok(shot,'the turret does not block its own shot');
+    Object.assign(p,{x:shot.x,y:shot.y-5,ground:false,vy:0});
+    stepRaceRunner(game,p,0,RACE_TICK);
+    assert.equal(p.outcome,'hit');
+    assert.equal(p.hitTrap,0);
+  }
+});
+
+test('the press carries its rider through full cycles and only its lower face kills',()=>{
+  const game=machineRace('piston'),p=game.players[0],part=game.placed[0];
+  Object.assign(p,{x:305,y:part.y-p.h-10,ground:false});
+  for (let i=0;i<760;i++) {
+    game.elapsed=i*RACE_TICK;
+    stepRaceRunner(game,p,0,RACE_TICK);
+    assert.equal(p.status,'running',`press rider tick ${i}`);
+    if (i>25) assert.ok(Math.abs(p.y+p.h-partPosition(part,game.elapsed).y)<.01,`rider tick ${i}`);
+  }
+  assert.equal(p.support,0);
+  assert.ok(readRunnerPose(game,motionPacket(game,p)),'a remote rider on the press is a valid pose');
+  // Harmless contact with the side, and lethal contact from underneath.
+  for (const [x,y,killed] of [[292,95,false],[305,112,true],[305,155,true]]) {
+    const trial=machineRace('piston'),runner=trial.players[0];
+    trial.elapsed=y===155?1.66:0;
+    Object.assign(runner,{x,y,ground:false,vy:0});
+    stepRaceRunner(trial,runner,0,RACE_TICK);
+    assert.equal(runner.outcome==='hit',killed,`contact at ${x}, ${y}`);
+  }
+  const remote=new RemoteRunners();
+  Object.assign(p,{ground:true,support:0,x:305,y:60});
+  remote.push(p,{...p},0,0);
+  game.elapsed=1.65;
+  const view=remote.view(game,p);
+  assert.ok(Math.abs(view.y+view.h-partPosition(part,game.elapsed).y)<.01,'remote rider follows vertical press movement');
+});
+
+test('smoke triggers on touch, has a third of the mine fuse, never hurts, and expires for every peer',()=>{
+  const game=machineRace('smoke'),p=game.players[0];
+  assert.equal(SMOKE_DELAY,MINE_DELAY/3);
+  Object.assign(p,{x:298,y:65,ground:false});
+  game.elapsed=1;
+  const messages=[];
+  stepRaceRunner(game,p,0,RACE_TICK,(index,at)=>messages.push({index,at}));
+  assert.deepEqual(messages,[{index:0,at:1}]);
+  assert.equal(smokeClouds(game,1+SMOKE_DELAY-.001).length,0);
+  const peer=structuredClone(game);
+  delete peer.placed[0].armedAt;
+  for (const {index,at} of messages) assert.equal(triggerRacePiece(peer,index,at),true);
+  assert.equal(triggerRacePiece(peer,0,1.1),false);
+  for (const time of [1+SMOKE_DELAY+.1,3,7,8+SMOKE_DELAY]) {
+    game.elapsed=peer.elapsed=time;
+    assert.deepEqual(smokeClouds(game,time),smokeClouds(peer,time));
+    assert.equal(raceGeometry(game,time).hazards.length,0);
+    Object.assign(p,{x:300,y:90,vy:0});
+    stepRaceRunner(game,p,0,RACE_TICK);
+    assert.equal(p.status,'running');
+  }
+  assert.ok(smokeClouds(game,7)[0].opacity<smokeClouds(game,3)[0].opacity);
+  assert.equal(smokeClouds(game,1+SMOKE_DELAY+SMOKE_DURATION+.001).length,0);
+  const untouched=machineRace('smoke');
+  assert.equal(smokeClouds(untouched,5).length,0);
+  for (const runner of game.players) settleRunner(game,runner,'timeout',game.deadline);
+  finishRace(game);
+  step(game,{},game.deadline-game.elapsed+RACE_TICK);
+  assert.equal(game.phase,'draft');
+  assert.equal(game.placed[0].armedAt,undefined,'smoke rearms for the next race');
+  assert.equal(smokeClouds(game,3).length,0);
+});
 
 test('random is the default vote and is drawn only when the selected option is resolved',t=>{
   const ids=[0,1,2];

@@ -1,4 +1,4 @@
-import { ferryPosition, HEIGHT, PIECES, RACE_TICK, WIDTH } from './game.js?v=26';
+import { supportPosition, HEIGHT, PIECES, RACE_TICK, WIDTH } from './game.js?v=27';
 
 const blend=(a,b,t)=>a+(b-a)*t;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -25,7 +25,7 @@ export function readRunnerPose(game,message) {
   const [x,y,vx,vy,face,ground,seal,support]=pose;
   if (![x,y,vx,vy].every(Number.isFinite)||x< -20||x>WIDTH||y< -1000||y>HEIGHT+50||
     Math.abs(vx)>600||Math.abs(vy)>1000||(face!==-1&&face!==1)||typeof ground!=='boolean'||typeof seal!=='boolean'||
-    (support!==null&&(!Number.isInteger(support)||game.placed[support]?.kind!=='ferry'||!ground))) return null;
+    (support!==null&&(!Number.isInteger(support)||!['ferry','piston'].includes(game.placed[support]?.kind)||!ground))) return null;
   if (message.type==='runner-end'&&(
     !['finish','hit','timeout'].includes(outcome)||(outcome==='timeout'&&elapsed!==game.rules.raceTime)||
     (trap!==null&&(outcome!=='hit'||!Number.isInteger(trap)||PIECES[game.placed[trap]?.kind]?.type!=='Trampa')))) return null;
@@ -120,13 +120,15 @@ export class RemoteRunners {
     const before=next<0?frames.at(-1):frames[Math.max(0,next-1)];
     const after=next<0?before:frames[next];
     const ratio=before===after||before.status!==after.status?0:clamp((target-before.at)/(after.at-before.at),0,1);
-    const x=frame=>{
+    const carried=(frame,axis)=>{
       const support=frame.support??frame.departure?.support;
-      if (frame.status!=='running'||!Number.isInteger(support)) return frame.x;
+      if (frame.status!=='running'||!Number.isInteger(support)) return frame[axis];
+      const now=supportPosition(game,support,game.elapsed),then=supportPosition(game,support,frame.at);
+      if (!now||!then) return frame[axis];
       const strength=frame.departure?clamp(1-(frame.at-frame.departure.at)/.18,0,1):1;
-      return frame.x+(ferryPosition(game,support,game.elapsed).x-ferryPosition(game,support,frame.at).x)*strength;
+      return frame[axis]+(now[axis]-then[axis])*strength;
     };
-    return {...player,...before,x:blend(x(before),x(after),ratio),y:blend(before.y,after.y,ratio),
+    return {...player,...before,x:blend(carried(before,'x'),carried(after,'x'),ratio),y:blend(carried(before,'y'),carried(after,'y'),ratio),
       vx:blend(before.vx,after.vx,ratio),vy:blend(before.vy,after.vy,ratio)};
   }
 }

@@ -5,16 +5,16 @@ import {
   MOVEMENT_MIN, MOVEMENT_MAX, DEFAULT_WEIGHTS, MAX_PLAYERS, PICK_SECONDS, RACE_SECONDS, RACE_TICK,
   roomRules, newGame, canVoteReset, voteReset, resetVoteStatus, rankPlayers,
   pieceAt, canPlace, trashTarget, canDraft, canBuildFor, setPreview, draft, build, disconnect, step,
-  beginRace, stepRaceRunner, settleRunner, finishRace, triggerRacePiece, ferryPosition,
-} from './game.js?v=26';
-import { paint, paintBackdrop, drawPortraitOutfit, paintArenaPreview } from './render.js?v=27';
+  beginRace, stepRaceRunner, settleRunner, finishRace, triggerRacePiece, supportPosition,
+} from './game.js?v=27';
+import { paint, paintBackdrop, drawPortraitOutfit, paintArenaPreview } from './render.js?v=29';
 import { MAP_FORMAT_VERSION, arenaFromMap, downloadMap, isRouteVerified, readMap, readMapFile } from './map-data.js?v=11';
-import { openMapEditor } from './map-editor.js?v=27';
+import { openMapEditor } from './map-editor.js?v=29';
 import { pieceURL } from './props.js?v=11';
 import { ROOM_VERSION, createLink, shortSession, peerLink, normalizeCode, validCode, setRelay, clearRelay, hasRelay } from './network.js?v=15';
 import { relaySession, usesRoomRelay as usesWebSocketRelay } from './relay.js?v=15';
 import { managedSession, usesManagedRooms } from './managed-room.js?v=16';
-import { BuildMotion, RemoteRunners, motionPacket, raceTick, readRunnerPose, stateVersion } from './motion.js?v=26';
+import { BuildMotion, RemoteRunners, motionPacket, raceTick, readRunnerPose, stateVersion } from './motion.js?v=27';
 
 const usesRoomRelay=usesWebSocketRelay||usesManagedRooms;
 const openRoomSession=usesWebSocketRelay?relaySession:usesManagedRooms?managedSession:shortSession;
@@ -34,7 +34,7 @@ const buildMotion=new BuildMotion();
 const remoteRunners=new RemoteRunners();
 const pendingRaceMessages=[];
 const runnerPoses=new Map();
-const RACE_PROTOCOL=4;
+const RACE_PROTOCOL=5;
 const RACE_TICK_MS=RACE_TICK*1000;
 const FINISH_GRACE=1500,RESULT_HOLD=180;
 const RACE_PROTOCOL_NOTICE='Recarga el juego y pide a toda la sala que use la misma versión.';
@@ -1812,7 +1812,12 @@ function tickRace(now) {
     // After suspension, resume at the current trap phase without replaying stale controls.
     const resume=target-12;
     if (player.status==='running'&&Number.isInteger(player.support)) {
-      player.x+=ferryPosition(game,player.support,resume*RACE_TICK).x-ferryPosition(game,player.support,game.elapsed).x;
+      const current=supportPosition(game,player.support,resume*RACE_TICK);
+      const before=supportPosition(game,player.support,game.elapsed);
+      if (current&&before) {
+        player.x+=current.x-before.x;
+        player.y+=current.y-before.y;
+      }
     }
     tick=resume;
   }

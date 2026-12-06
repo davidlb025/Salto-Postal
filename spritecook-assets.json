@@ -91,5 +91,20 @@
   "assets/capybara.png": {
     "asset_id": "14f53c2b-edf3-4d9b-9693-778130c955f1",
     "sha12": "49abca892b2f"
+  },
+  "assets/smoke-sheet.png": {
+    "asset_id": "30835bf9-aad0-493f-9836-2c8b60d47c8e",
+    "sha12": "24f108e1d20d",
+    "label": "Original SpriteCook: bomba y humo; celdas 64x64"
+  },
+  "assets/smoke.png": {
+    "asset_id": "30835bf9-aad0-493f-9836-2c8b60d47c8e",
+    "sha12": "cfca6839486e",
+    "label": "Bomba de humo; recorte celda izquierda"
+  },
+  "assets/smoke-cloud.png": {
+    "asset_id": "30835bf9-aad0-493f-9836-2c8b60d47c8e",
+    "sha12": "680b71f2c545",
+    "label": "Nube de humo; recorte celda derecha"
   }
 }

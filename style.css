@@ -563,7 +563,8 @@ textarea {font:13px monospace;resize:vertical}
   body:is([data-phase="countdown"],[data-phase="race"]) #playfield {bottom:calc(var(--touch-bottom) + var(--stick-size) + 8px)}
 }
 @media (pointer:coarse) and (hover:none) and (orientation:landscape) and (min-width:540px) and (max-height:550px) {
-  .stage {--touch-size:44px;--stick-size:88px;--build-tools-width:120px}
+  .stage {--touch-size:44px;--stick-size:76px;--build-tools-width:112px;--race-side-width:96px;--touch-bottom:max(8px,env(safe-area-inset-bottom,0px))}
+  #playfield {top:calc(var(--hud-top) + 48px)}
   body[data-phase="build"] #playfield {
     left:calc(var(--safe-left) + var(--build-pad-width) + 8px);
     right:calc(var(--safe-right) + var(--build-tools-width) + 8px);
@@ -573,7 +574,40 @@ textarea {font:13px monospace;resize:vertical}
     right:calc(var(--safe-right) + var(--race-side-width) + 8px);
   }
   body[data-phase="build"] #playfield,body:is([data-phase="countdown"],[data-phase="race"]) #playfield {bottom:var(--touch-bottom)}
-  #touch,#touch-build {bottom:max(var(--touch-bottom),16dvh)}
+  #touch,#touch-build {bottom:var(--touch-bottom)}
+  .start-screen {padding:16px max(24px,env(safe-area-inset-left,0px));overflow:auto}
+  .intro {width:min(540px,80%);margin:0}
+  h1 {font-size:clamp(54px,21dvh,100px)}
+  .intro p {margin:14px 0 12px;font-size:17px}
+  .start-actions {display:flex;flex-wrap:wrap;gap:8px}
+  .start-actions button {min-width:0;min-height:44px;font-size:17px;padding:8px 12px}
+  .stage>.sheet,.stage>.station {top:calc(var(--hud-top) + 50px);translate:-50% 0;max-height:calc(100% - var(--hud-top) - 58px - env(safe-area-inset-bottom,0px))}
+  .catalog {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .touch-build-active .build-actions {flex-wrap:wrap}
+  .placement {font-size:13px}
+  .touch-build-active .touch-action {min-height:44px}
+}
+/* On shorter phones a bottom control strip leaves more room than side gutters. */
+@media (pointer:coarse) and (hover:none) and (orientation:landscape) and (max-width:740px) and (max-height:550px) {
+  body[data-phase="build"] #playfield {
+    left:var(--safe-left);right:var(--safe-right);
+    bottom:calc(var(--touch-bottom) + var(--touch-size) * 2 + var(--pad-gap) + 8px);
+  }
+  body[data-phase="build"] .stage[data-touch-layout="joystick"] #playfield {
+    bottom:calc(var(--touch-bottom) + var(--stick-size) + 8px);
+  }
+  .touch-build-active .build-tools {
+    width:min(230px,calc(100vw - var(--safe-left) - var(--safe-right) - var(--build-pad-width) - 12px));
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .touch-build-active .placement {grid-column:1/-1;min-height:28px}
+  .touch-build-active .build-actions {flex-wrap:nowrap}
+  body:is([data-phase="countdown"],[data-phase="race"]) #playfield {
+    left:var(--safe-left);right:var(--safe-right);bottom:calc(var(--touch-bottom) + 52px);
+  }
+  body:is([data-phase="countdown"],[data-phase="race"]) .stage[data-touch-layout="joystick"] #playfield {
+    bottom:calc(var(--touch-bottom) + var(--stick-size) + 8px);
+  }
 }
 @media (max-width:350px) {
   #match-details .hud-trigger {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 6px}

@@ -15,6 +15,10 @@ export const PICK_SECONDS = { min:5, max:60, default:13 };
 export const RACE_SECONDS = { min:10, max:120, default:30 };
 export const RACE_TICK = 1/120;
 const CRUMBLE_DELAY=.58;
+export const MINE_DELAY=.52;
+export const SMOKE_DELAY=MINE_DELAY/3;
+export const SMOKE_DURATION=7;
+const MACHINE_PLATFORMS=new Set(['emitter','laser','piston']);
 
 export const COURIERS = [
   { name:'Brasa', species:'Zorro', color:'#ffb270', sprite:'fox' },
@@ -37,7 +41,7 @@ export const PIECES = {
   spring: { name:'Muelle', w:48, h:16, type:'Impulso', detail:'Te lanza al pisarlo.' },
   spike: { name:'Púas', w:48, h:16, type:'Trampa', detail:'Eliminan al contacto.' },
   fan: { name:'Rotor', w:32, h:32, type:'Trampa', detail:'Oscila de lado a lado.' },
-  piston: { name:'Prensa', w:46, h:25, type:'Trampa', detail:'Avisa con una luz antes de bajar.' },
+  piston: { name:'Prensa', w:46, h:25, type:'Trampa', detail:'Puedes viajar encima. Su cara inferior aplasta al bajar.' },
   emitter: { name:'Emisor', w:32, h:26, type:'Trampa', detail:'Dispara chispas en la dirección indicada.' },
   ferry: { name:'Transbordador', w:75, h:16, type:'Ruta', detail:'Se desplaza de lado a lado y te lleva encima.' },
   crumble: { name:'Frágil', w:80, h:16, type:'Ruta', detail:'Se rompe poco después de pisarla.' },
@@ -45,6 +49,7 @@ export const PIECES = {
   saw: { name:'Sierra', w:34, h:34, type:'Trampa', detail:'Sube y baja por un riel.' },
   laser: { name:'Rayo', w:31, h:25, type:'Trampa', detail:'Proyecta un rayo periódico en la dirección elegida.' },
   mine: { name:'Mina de pulso', w:31, h:16, type:'Trampa', detail:'Detecta pasos cercanos y detona una vez por carrera.' },
+  smoke: { name:'Bomba de humo', w:26, h:22, type:'Trampa', detail:'Al tocarla, oculta la zona para todos durante 7 segundos. No hace daño.' },
   shock: { name:'Bobina', w:44, h:13, type:'Trampa', detail:'Electrifica el aire sobre sus dos polos.' },
   pendulum: { name:'Péndulo', w:34, h:30, type:'Trampa', detail:'Un macizo contrapeso que se balancea.' },
   shutter: { name:'Púas retráctiles', w:55, h:12, type:'Trampa', detail:'Las púas avisan antes de salir.' },
@@ -401,6 +406,7 @@ function sparkPath(part,solids) {
   let travel=Math.min(2+(sparkEnd-sparkStart)*sparkSpeed,face===1?WIDTH-9-origin:origin-3);
   let wall=Infinity;
   for (const box of solids) {
+    if (box===part) continue;
     if (top+height<=box.y||top>=box.y+box.h) continue;
     if (face===1&&box.x+box.w>origin) {
       wall=Math.min(wall,box.x-origin);
@@ -473,14 +479,24 @@ function beamPosition(part,time,solids) {
 
 function trapParts(part,time,solids) {
   const body=partPosition(part,time);
+  if (part.kind==='piston') {
+    const before=partPosition(part,Math.max(0,time-RACE_TICK));
+    const bottom=body.y+body.h;
+    const top=Math.min(bottom,before.y+before.h)-3;
+    return {hazards:[{...rect(body.x+2,top,body.w-4,bottom-top+1),kind:'crusher',owner:part.owner}],props:[]};
+  }
   if (part.kind==='emitter'||part.kind==='laser') {
     const shot=part.kind==='emitter'?sparkPosition(part,time,solids):beamPosition(part,time,solids);
-    return {hazards:shot?[shot]:[],props:[body]};
+    return {hazards:shot?[shot]:[],props:[]};
+  }
+  if (part.kind==='smoke') {
+    const age=time-(part.armedAt??Infinity);
+    return {hazards:[],props:age<SMOKE_DELAY?[{...body,warning:age>=0}]:[]};
   }
   if (part.kind==='mine') {
     const age=time-(part.armedAt??Infinity);
     const blast={...sweep(part),kind:'blast',owner:part.owner};
-    return {hazards:age>=.52&&age<.84?[blast]:[],props:age<.84?[{...body,warning:age>=0}]:[]};
+    return {hazards:age>=MINE_DELAY&&age<.84?[blast]:[],props:age<.84?[{...body,warning:age>=0}]:[]};
   }
   if (part.kind==='shock'||part.kind==='shutter') {
     const cycle=(time+part.x*.001)%2.65;
@@ -494,8 +510,8 @@ function trapParts(part,time,solids) {
 export function raceSolids(g,time) {
   const solids=[...gameArena(g).floor];
   for (const [index,part] of g.placed.entries()) {
-    if (PIECES[part.kind].type==='Trampa'||(part.collapseAt!==undefined&&time>=part.collapseAt)) continue;
-    solids.push(part.kind==='ferry'?ferryPosition(g,index,time):partPosition(part,time));
+    if ((PIECES[part.kind].type==='Trampa'&&!MACHINE_PLATFORMS.has(part.kind))||(part.collapseAt!==undefined&&time>=part.collapseAt)) continue;
+    solids.push(supportPosition(g,index,time)??partPosition(part,time));
   }
   return solids;
 }
@@ -503,6 +519,22 @@ export function raceSolids(g,time) {
 export function ferryPosition(g,index,time) {
   const part=g.placed[index];
   return part?.kind==='ferry'?{...partPosition(part,time),support:index}:null;
+}
+
+export function supportPosition(g,index,time) {
+  const part=g.placed[index];
+  return part&&(part.kind==='ferry'||part.kind==='piston')?{...partPosition(part,time),support:index}:null;
+}
+
+export function smokeClouds(g,time) {
+  return g.placed.flatMap(part=>{
+    if (part.kind!=='smoke') return [];
+    const age=time-(part.armedAt??Infinity)-SMOKE_DELAY;
+    if (age<0||age>=SMOKE_DURATION) return [];
+    const growth=Math.min(1,age/.35);
+    return [{x:part.x+part.w/2,y:part.y+part.h/2-24*growth,age,
+      radius:30+86*growth+age*2,opacity:Math.min(1,age/.08)*Math.min(1,(SMOKE_DURATION-age)/2.5)}];
+  });
 }
 
 export function raceGeometry(g,time) {
@@ -606,12 +638,13 @@ function advanceRunner(g,p,input,dt,time,solids,onEvent) {
   p.iceCarry=onIce?Math.max(0,p.iceCarry-dt):0;
   p.vx+=Math.max(-acceleration,Math.min(acceleration,target-p.vx));
   let ride=0;
-  if (p.ground&&p.surface==='ferry') {
-    const before=ferryPosition(g,p.support,time-dt)??solids.map(box=>ferryPosition(g,box.support,time-dt))
+  if (p.ground&&(p.surface==='ferry'||p.surface==='piston')) {
+    const before=supportPosition(g,p.support,time-dt)??solids.map(box=>supportPosition(g,box.support,time-dt))
       .find(box=>box&&Math.abs(p.y+p.h-box.y)<.1&&p.x+p.w>box.x&&p.x<box.x+box.w);
     if (before) {
-      p.y=before.y-p.h;
-      ride=ferryPosition(g,before.support,time).x-before.x;
+      const current=supportPosition(g,before.support,time);
+      p.y=current.y-p.h;
+      ride=current.x-before.x;
     }
   }
   p.coyote=p.ground?.105:Math.max(0,p.coyote-dt);
@@ -628,6 +661,7 @@ function advanceRunner(g,p,input,dt,time,solids,onEvent) {
   const dx=(p.vx+(p.surface==='belt'?p.surfaceFace*103:0))*dt+ride;
   p.x=Math.max(-p.w/2,Math.min(WIDTH-p.w,p.x+dx));
   for (const box of solids) {
+    if (box.kind==='piston') continue;
     if (!overlap(p,box)) continue;
     if (dx>0) p.x=box.x-p.w;
     if (dx<0) p.x=box.x+box.w;
@@ -635,11 +669,14 @@ function advanceRunner(g,p,input,dt,time,solids,onEvent) {
   }
   const map=gameArena(g);
   p.vy=Math.min(660,p.vy+(map.gravity??1090)*dt);
+  const feet=p.y+p.h;
   p.y+=p.vy*dt;
   p.ground=false;
   p.surface='';
   p.support=null;
   for (const box of solids) {
+    // The press has a safe one-way top; leave its underside to the crush hitbox.
+    if (box.kind==='piston'&&(p.vy<0||feet>Math.max(box.y,partPosition(g.placed[box.support],Math.max(0,time-dt)).y)+.5)) continue;
     if (!overlap(p,box)) continue;
     if (p.vy>0) {
       p.y=box.y-p.h;
@@ -674,7 +711,7 @@ export function beginRace(g) {
 
 export function triggerRacePiece(g,index,at) {
   const part=g.placed[index];
-  const timing=part?.kind==='mine'?['armedAt',at,'arm']:part?.kind==='crumble'?['collapseAt',at+CRUMBLE_DELAY,'crack']:null;
+  const timing=part?.kind==='mine'||part?.kind==='smoke'?['armedAt',at,'arm']:part?.kind==='crumble'?['collapseAt',at+CRUMBLE_DELAY,'crack']:null;
   if (!timing) return false;
   const [key,value,sound]=timing;
   // Two runners may trigger the same piece before their messages cross.
@@ -705,14 +742,20 @@ export function stepRaceRunner(g,p,input,dt,onTrap) {
     if (triggerRacePiece(g,index,time)) onTrap?.(index,time);
   };
   for (const [index,part] of g.placed.entries()) {
-    if (part.kind==='mine'&&time<(part.armedAt??Infinity)&&overlap(p,sweep(part))) trigger(index);
+    if ((part.kind==='mine'||part.kind==='smoke')&&time<(part.armedAt??Infinity)&&overlap(p,part.kind==='mine'?sweep(part):part)) trigger(index);
   }
   const {solids,hazards}=raceGeometry(g,time);
+  const previousHead=p.y+3;
   advanceRunner(g,p,input,dt,time,solids,(sound,source)=>{
     if (sound==='crack') trigger(g.placed.indexOf(source));
     else emit(g,sound,source);
   });
-  const hit=hazards.find(box=>overlap(runnerHitbox(p),box));
+  for (const [index,part] of g.placed.entries()) {
+    if (part.kind==='smoke'&&overlap(p,part)) trigger(index);
+  }
+  const hitbox=runnerHitbox(p);
+  const hit=hazards.find(box=>overlap(hitbox,box)&&
+    (box.kind!=='crusher'||Math.max(previousHead,hitbox.y)>=box.y));
   if (hit||p.y>HEIGHT+40) {
     settleRunner(g,p,'hit',time,hit?.trap??null);
     return;

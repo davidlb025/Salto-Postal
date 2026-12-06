@@ -1,8 +1,8 @@
-import { ARENAS, COURIERS, avatar, DIRECTIONAL, WIDTH, HEIGHT, raceGeometry, raceSolids, showSeal, gameArena, placementGuide, placementBody } from './game.js?v=26';
+import { ARENAS, COURIERS, avatar, DIRECTIONAL, WIDTH, HEIGHT, raceGeometry, raceSolids, smokeClouds, showSeal, gameArena, placementGuide, placementBody } from './game.js?v=27';
 import { drawProp } from './props.js?v=11';
 
 const images=Object.fromEntries([
-  'port','door','seal','spark','parcel','beam','spring','spike','fan','piston','emitter','ferry','crumble','ice','trash',...COURIERS.map(p=>p.sprite),
+  'port','door','seal','spark','parcel','beam','spring','spike','fan','piston','emitter','ferry','crumble','ice','trash','smoke','smoke-cloud',...COURIERS.map(p=>p.sprite),
 ].map(name=>{
   const img=new Image();
   img.src='./assets/'+name+(name==='port'?'.webp':'.png');
@@ -31,7 +31,17 @@ let visualRound, visualEvent=0;
 function image(ctx,key,x,y,w,h) {
   if (drawProp(ctx,key,x,y,w,h)) return;
   const img=images[key];
-  if (img?.complete&&img.naturalWidth) ctx.drawImage(img,Math.round(x),Math.round(y),Math.round(w),Math.round(h));
+  if (img?.complete&&img.naturalWidth) {
+    if (key==='smoke') {
+      const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+      const width=img.naturalWidth*scale,height=img.naturalHeight*scale;
+      x+=(w-width)/2;
+      y+=h-height;
+      w=width;
+      h=height;
+    }
+    ctx.drawImage(img,Math.round(x),Math.round(y),Math.round(w),Math.round(h));
+  }
 }
 
 function flipped(ctx,key,box) {
@@ -321,6 +331,7 @@ function figure(ctx,p,t,racing=false) {
 
 function machine(ctx,box,t,elapsed) {
   const {kind,x,y,w,h}=box;
+  if (kind==='crusher') return;
   if (kind==='ray'||kind==='arc'||kind==='teeth'||kind==='blast') {
     hazardEffect(ctx,box,t);
     return;
@@ -388,6 +399,23 @@ function machine(ctx,box,t,elapsed) {
     ctx.fillStyle=COURIERS[box.owner].color;
     ctx.fillRect(x+2,y+h-2,5,2);
   }
+}
+
+function paintSmoke(ctx,g) {
+  ctx.save();
+  for (const cloud of smokeClouds(g,g.elapsed)) {
+    const {x,y,radius,opacity,age}=cloud;
+    ctx.globalAlpha=opacity;
+    // Draw over the runners, their labels and traps for every viewer alike.
+    for (let i=0;i<5;i++) {
+      const angle=i*Math.PI*2/5;
+      const drift=reduced.matches?0:Math.sin(age*1.7+i)*4;
+      const size=radius*1.55;
+      image(ctx,'smoke-cloud',x+Math.cos(angle)*radius*.32-size/2+drift,
+        y+Math.sin(angle)*radius*.24-size/2,size,size);
+    }
+  }
+  ctx.restore();
 }
 
 function hazardEffect(ctx,{kind,x,y,w,h},time) {
@@ -517,6 +545,7 @@ export function paint(ctx,g,arenaIndex,previews,time,viewer=null,drawWorld=true,
     const racing=g.phase==='race';
     for (const p of g.players) figure(ctx,p,racing?raceTime:t,racing);
     bursts(ctx,g,time);
+    if (racing) paintSmoke(ctx,g);
   } else if (map===ARENAS[arenaIndex]) {
     const a=map.floor[3], b=map.floor[4];
     figure(ctx,{id:0,x:a.x+35,y:a.y-30,w:20,h:30,ground:true,face:1,vx:35},t);
