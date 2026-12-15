@@ -44,7 +44,16 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 .stage {position:relative;isolation:isolate;width:100%;height:100%;overflow:hidden}
 #game {position:absolute;inset:0;display:block;width:100%;height:100%;image-rendering:pixelated}
 #playfield {position:absolute;inset:clamp(56px,11dvh,78px) 0;pointer-events:none}
-.stage.build #game {touch-action:pinch-zoom;cursor:crosshair}
+.stage.build #game {cursor:crosshair}
+body:is([data-phase="draft"],[data-phase="build"],[data-phase="countdown"],[data-phase="race"]) .stage>:not(dialog),
+.route-trial {
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+body:is([data-phase="build"],[data-phase="countdown"],[data-phase="race"]) #game,
+.touch,.trial-touch,.overlay {touch-action:none}
+.stage .touch button {touch-action:none}
+.sheet.crate,.route-trial {touch-action:pan-y}
+.piece img,.placement img {pointer-events:none;-webkit-user-drag:none}
 .start-screen {
   position:absolute;inset:0;display:grid;align-items:center;padding:clamp(18px,7vw,112px);
   background:linear-gradient(90deg,#131829f7 2%,#181b2be6 25%,#181b2b2e 66%,#1318290d 100%);
@@ -109,6 +118,15 @@ details[open]>.hud-trigger::after {rotate:225deg;margin-top:6px}
 .score {font-size:18px;color:var(--ink);font-weight:700}
 .timer {display:grid;place-items:center;min-width:48px;padding:5px;color:var(--ink);font-size:15px;white-space:nowrap}
 .timer.urgent {color:#ffd38b;border-color:#d8895e}
+.time-warning::after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+  box-shadow:inset 0 0 0 3px #ff8763,inset 0 0 clamp(26px,7vmin,68px) 5px #ff452bc9;
+  opacity:.75;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .time-warning::after {animation:time-pulse 1s ease-in-out infinite}
+}
+@keyframes time-pulse {0%,100% {opacity:.95}50% {opacity:.22}}
 #reset-vote {min-height:44px;font-size:15px}
 #reset-vote[aria-pressed="true"] {color:var(--mint);border-color:var(--mint)}
 #reset-vote:disabled {opacity:1;color:var(--amber)}
@@ -151,10 +169,14 @@ details[open]>.hud-trigger::after {rotate:225deg;margin-top:6px}
   background:#a16d47;border:2px solid #744932;
 }
 .piece {
-  display:grid;grid-template-rows:38px minmax(20px,auto) 13px;align-content:start;place-items:center;gap:2px;
+  --icon-height:38px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:var(--icon-height) minmax(20px,auto) 13px;align-content:start;place-items:center;gap:2px;
   padding:4px;color:#42291e;background:#e9bd82;border:1px dashed #a36a42;font-size:14px;text-align:center;overflow-wrap:anywhere;
 }
-.piece img {width:min(80%,96px);height:100%;object-fit:contain;image-rendering:pixelated}
+.piece img {
+  display:block;width:80%;max-width:96px;min-width:0;min-height:0;
+  height:var(--icon-height);max-height:var(--icon-height);object-fit:contain;image-rendering:pixelated;
+}
 .piece.taken {background:#b78259;opacity:.74}
 .piece.taken img {width:30%}
 .sheet.entry .piece {animation:arrive 180ms var(--ease) both;animation-delay:calc(var(--i) * 22ms)}
@@ -653,7 +675,7 @@ textarea {font:13px monospace;resize:vertical}
   .station:has(#room-rules-form) .lobby-bottom {position:static}
   .lobby-bottom .actions {justify-content:flex-start}
   .lobby-bottom button,.lobby-controls select,.lobby-map-actions button,.lobby-settings button,#room-rules-form input[type="number"] {min-height:44px}
-  .piece {grid-template-rows:28px minmax(22px,auto) 13px;font-size:13px}
+  .piece {--icon-height:28px;grid-template-rows:var(--icon-height) minmax(22px,auto) 13px;font-size:13px}
   .score-row {grid-template-columns:minmax(0,1fr) auto;gap:4px}
   .score-track {grid-row:2;grid-column:1/-1}
   .breakdown {grid-column:1/-1}
@@ -665,7 +687,7 @@ textarea {font:13px monospace;resize:vertical}
   .lobby-pad {min-height:85px;padding:4px 2px}
   .lobby-pad .portrait,.slot-empty {height:28px;width:30px;margin:1px}
   .lobby-pad strong {font-size:15px}
-  .piece {grid-template-rows:24px minmax(16px,auto) 11px;font-size:12px}
+  .piece {--icon-height:24px;grid-template-rows:var(--icon-height) minmax(16px,auto) 11px;font-size:12px}
   .podium-scene {
     --portrait-size:clamp(23px,9dvh,42px);gap:5px;
     padding-top:max(52px,calc(env(safe-area-inset-top) + 48px));padding-bottom:max(8px,env(safe-area-inset-bottom));

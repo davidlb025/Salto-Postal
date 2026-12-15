@@ -7,10 +7,10 @@ import {
   pieceAt, canPlace, trashTarget, canDraft, canBuildFor, setPreview, draft, build, disconnect, step,
   beginRace, stepRaceRunner, settleRunner, finishRace, triggerRacePiece, supportPosition,
 } from './game.js?v=27';
-import { paint, paintBackdrop, drawPortraitOutfit, paintArenaPreview } from './render.js?v=29';
+import { paint, paintBackdrop, drawPortraitOutfit, paintArenaPreview } from './render.js?v=30';
 import { MAP_FORMAT_VERSION, arenaFromMap, downloadMap, isRouteVerified, readMap, readMapFile } from './map-data.js?v=11';
-import { openMapEditor } from './map-editor.js?v=29';
-import { pieceURL } from './props.js?v=11';
+import { openMapEditor } from './map-editor.js?v=30';
+import { pieceURL } from './props.js?v=12';
 import { ROOM_VERSION, createLink, shortSession, peerLink, normalizeCode, validCode, setRelay, clearRelay, hasRelay } from './network.js?v=15';
 import { relaySession, usesRoomRelay as usesWebSocketRelay } from './relay.js?v=15';
 import { managedSession, usesManagedRooms } from './managed-room.js?v=16';
@@ -24,6 +24,17 @@ const validSeat=id=>Number.isInteger(id)&&id>=0&&id<MAX_PLAYERS;
 const guestSeats=Array.from({length:MAX_PLAYERS-1},(_,i)=>i+1);
 const canvas=$('game'), ctx=canvas.getContext('2d'), dialog=$('dialog'), playfield=$('playfield');
 const touchDevice=matchMedia('(pointer: coarse) and (hover: none)');
+// Safari can start a page gesture across two separate controls.
+function preventGameZoom(event) {
+  if (!event.cancelable||event.touches?.length<2) return;
+  const modal=event.target.closest?.('dialog');
+  if (modal?modal.matches('.route-trial'):['draft','build','countdown','race'].includes(document.body.dataset.phase)) {
+    event.preventDefault();
+  }
+}
+for (const type of ['gesturestart','gesturechange','touchmove']) {
+  document.addEventListener(type,preventGameZoom,{passive:false});
+}
 const touchLayoutKey='salto-postal-touch-layout';
 const keys=new Set(),touch=new Map();
 let touchPhase='',jumpQueued=false;
@@ -1684,10 +1695,12 @@ function syncUI(g) {
     renderWork(g);
   }
   syncResetVote(g);
+  const seconds=g?Math.max(0,Math.ceil(g.deadline-g.elapsed)):0;
+  const warning=(phase==='build'||phase==='race')&&!g.over&&seconds>0&&seconds<=5;
+  $('stage').classList.toggle('time-warning',warning);
   if (g&&!g.over) {
-    const seconds=Math.max(0,Math.ceil(g.deadline-g.elapsed));
     $('timer').textContent=seconds+' s';
-    $('timer').classList.toggle('urgent',seconds<=4);
+    $('timer').classList.toggle('urgent',warning||seconds<=4);
     if (phase==='countdown'&&countText!==String(seconds)) {
       countText=String(seconds);
       const number=document.createElement('span');

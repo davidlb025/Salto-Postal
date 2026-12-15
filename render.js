@@ -1,5 +1,5 @@
 import { ARENAS, COURIERS, avatar, DIRECTIONAL, WIDTH, HEIGHT, raceGeometry, raceSolids, smokeClouds, showSeal, gameArena, placementGuide, placementBody } from './game.js?v=27';
-import { drawProp } from './props.js?v=11';
+import { drawProp } from './props.js?v=12';
 
 const images=Object.fromEntries([
   'port','door','seal','spark','parcel','beam','spring','spike','fan','piston','emitter','ferry','crumble','ice','trash','smoke','smoke-cloud',...COURIERS.map(p=>p.sprite),
@@ -361,6 +361,22 @@ function machine(ctx,box,t,elapsed) {
     ctx.rotate(t*5);
     image(ctx,kind,-w/2,-h/2,w,h);
     ctx.restore();
+  } else if (kind==='shutter') {
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.fillStyle='#182038';
+    ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#587383';
+    ctx.fillRect(2,2,w-4,h-4);
+    ctx.fillStyle='#a5c5c6';
+    ctx.fillRect(2,1,w-4,2);
+    for (let i=0;i<4;i++) {
+      ctx.fillStyle='#20253b';
+      ctx.fillRect(2+i*13,1,12,4);
+      ctx.fillStyle=box.warning&&Math.floor(t*10)%2===0?'#fff5b4':'#ff845f';
+      ctx.fillRect(4+i*13,6,8,2);
+    }
+    ctx.restore();
   } else if (kind==='piston') {
     if (box.reach>0) {
       ctx.fillStyle='#233049';
@@ -434,14 +450,23 @@ function hazardEffect(ctx,{kind,x,y,w,h},time) {
     ctx.lineTo(x+w,y+h);
     ctx.stroke();
   } else if (kind==='teeth') {
-    ctx.fillStyle='#f49d71';
+    // A glint runs up the bevel as the blades lock into place.
+    const age=(time+x*.001)%2.65-1.29;
+    const glint=reduced.matches?-5:Math.round(h-age*100);
+    ctx.translate(Math.round(x),Math.round(y));
     for (let i=0;i<4;i++) {
-      const tooth=w/4;
-      ctx.beginPath();
-      ctx.moveTo(x+i*tooth,y+h);
-      ctx.lineTo(x+i*tooth+tooth/2,y);
-      ctx.lineTo(x+(i+1)*tooth,y+h);
-      ctx.fill();
+      const center=8+i*13;
+      for (let row=0;row<h;row++) {
+        const half=1+Math.floor(row*6/h);
+        ctx.fillStyle='#281e39';
+        ctx.fillRect(center-half,row,half*2,1);
+        ctx.fillStyle=row<5?'#ff7754':row>h-5?'#658295':'#d6eeec';
+        ctx.fillRect(center-half+1,row,half,1);
+        ctx.fillStyle=row<5?'#ce4050':row>h-5?'#39445f':'#728da4';
+        ctx.fillRect(center+1,row,Math.max(0,half-2),1);
+        ctx.fillStyle=Math.abs(row-glint)<2?'#fff9c6':row<5?'#ffd788':'#fff6df';
+        ctx.fillRect(center-half+1,row,Math.abs(row-glint)<2?half:1,1);
+      }
     }
   } else {
     ctx.fillStyle='#f99e6380';
